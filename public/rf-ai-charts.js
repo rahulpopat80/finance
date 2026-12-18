@@ -9553,6 +9553,9 @@
         }
         tbody.innerHTML = html;
         updateNotificationVisiblePlTotal(filteredEntries, visibleLiveLtpMap);
+        if (!isContractOverView && !notifLiveOcRefreshInFlight && filteredEntries.some(x => x && formatNotifStandardResult(x.resultText || x.status, x) === 'OPEN' && Math.abs(parseExternalLedgerNum(x.liveLtp) - parseExternalLedgerNum(x.entry)) <= 0.01)) {
+            setTimeout(() => { try { refreshVisibleNotificationLivePrices(); } catch (_) {} }, 50);
+        }
     }
     window.renderNotificationMsgTable = renderNotificationMsgTable;
 

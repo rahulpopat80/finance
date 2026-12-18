@@ -3198,7 +3198,7 @@
                 // on expiry day or illiquid print when one side collapsed near spot, preserve live ATM parity fallback;
                 // never price a monthly contract from a decayed 0-DTE weekly chain;
                 // otherwise evaluate the exact Option Chain curve AT that signal candle's spotEntry & atmStrike (matching Hover HUD Close!).
-                const exactSpotSnapTol = Math.max(2, strikeStep * 0.35);
+                const exactSpotSnapTol = Math.max(0.5, strikeStep * 0.08);
                 if (!decayedCrossExpiry) {
                     if (exactLtp >= 5 && Math.abs(ocSpot - spotEntry) <= exactSpotSnapTol) {
                         liveAtmLtp = exactLtp;

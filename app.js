@@ -1618,9 +1618,22 @@ function initEvents() {
 
     // Register Service Worker immediately on page load so app shell & offline mode activate right away
     if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('/sw.js')
+        const hadSwController = Boolean(navigator.serviceWorker.controller);
+        let swReloadPending = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+            if (!hadSwController || swReloadPending) return;
+            try {
+                if (sessionStorage.getItem('rf_sw_reloaded_v81') === '1') return;
+                sessionStorage.setItem('rf_sw_reloaded_v81', '1');
+            } catch (_) {}
+            swReloadPending = true;
+            window.location.reload();
+        });
+
+        navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
             .then(async (reg) => {
                 window.__rfSwRegistration = reg;
+                try { reg.update(); } catch (_) {}
                 // Register Periodic Background Sync where browser permits (auto-updates offline cache in background)
                 try {
                     if ('periodicSync' in reg && navigator.permissions) {
