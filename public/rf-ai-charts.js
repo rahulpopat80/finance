@@ -70,7 +70,14 @@
         const url = targetIso
             ? `/api/option-chain?symbol=${encodeURIComponent(clean)}&expiry=${encodeURIComponent(targetIso)}&full=1${bustQs}`
             : `/api/option-chain?symbol=${encodeURIComponent(clean)}&full=1${bustQs}`;
-        const res = await fetch(url, { cache: 'no-store' });
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const tid = controller ? setTimeout(() => controller.abort(), 4000) : null;
+        let res;
+        try {
+            res = await fetch(url, { cache: 'no-store', signal: controller ? controller.signal : undefined });
+        } finally {
+            if (tid) clearTimeout(tid);
+        }
         if (!res.ok) return null;
         let data = await res.json();
         if (!data || !Array.isArray(data.rows) || data.rows.length === 0) return data || null;
@@ -8719,7 +8726,7 @@
         notifLiveOcRefreshInFlight = true;
         notifLastOcFetchMs = Date.now();
         try {
-            const batchSize = 3;
+            const batchSize = 6;
             const bust = Date.now();
             for (let i = 0; i < targets.length; i += batchSize) {
                 const batch = targets.slice(i, i + batchSize);
@@ -8736,6 +8743,7 @@
                     } catch (_) {}
                 }));
             }
+            notifLastOcFetchMs = Date.now();
         } finally {
             notifLiveOcRefreshInFlight = false;
         }
@@ -8771,7 +8779,7 @@
                     .finally(() => { notifLiveMarketFetchInFlight = false; });
             }
         }
-        if ((Date.now() - notifLastOcFetchMs) >= 1500) {
+        if ((Date.now() - notifLastOcFetchMs) >= 500) {
             refreshVisibleNotificationLivePrices();
         }
     }, 380);
