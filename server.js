@@ -163,23 +163,29 @@ app.get('/vendor/lucide.min.js', (req, res) => {
 app.use('/vendor/tanstack-table-core', express.static(path.join(__dirname, 'node_modules/@tanstack/table-core/dist')));
 app.use('/vendor/tanstack-store', express.static(path.join(__dirname, 'node_modules/@tanstack/store/dist')));
 
-// Serve static frontend files cleanly with revalidation so browsers never run mismatched cached JS/HTML
+// Serve static frontend files cleanly with zero stale cache so browsers never run mismatched cached JS/HTML
 app.use(express.static(__dirname, {
   index: 'index.html',
   setHeaders(res, filePath) {
-    if (/\.(html|js|css|json)$/i.test(filePath)) {
-      res.setHeader('Cache-Control', 'no-cache');
+    if (/\.(html|js|mjs|css|json)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
     }
   }
 }));
 
 app.get('/', (req, res) => {
-  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
 app.get('/admin', (req, res) => {
-  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 

@@ -305,9 +305,24 @@ export default {
       }
     }
 
+    const withNoCacheHeaders = (resp) => {
+      const headers = new Headers(resp.headers);
+      headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+      headers.set('CDN-Cache-Control', 'no-store');
+      headers.set('Cloudflare-CDN-Cache-Control', 'no-store');
+      headers.set('Pragma', 'no-cache');
+      headers.set('Expires', '0');
+      return new Response(resp.body, {
+        status: resp.status,
+        statusText: resp.statusText,
+        headers,
+      });
+    };
+
     if (pathname === '/admin') {
       const indexUrl = new URL('/index.html', url.origin);
-      return env.ASSETS.fetch(new Request(indexUrl.toString(), request));
+      const adminRes = await env.ASSETS.fetch(new Request(indexUrl.toString(), request));
+      return withNoCacheHeaders(adminRes);
     }
 
     if (pathname.startsWith('/api/')) {
@@ -321,8 +336,11 @@ export default {
     if (assetRes.status === 404 && /\.(js|mjs|css|map|png|ico|json)$/i.test(pathname)) {
       return new Response('Asset not found', {
         status: 404,
-        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
       });
+    }
+    if (pathname === '/' || /\.(html|js|mjs|css|json)$/i.test(pathname)) {
+      return withNoCacheHeaders(assetRes);
     }
     return assetRes;
   },
