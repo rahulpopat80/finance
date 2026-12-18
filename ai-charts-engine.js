@@ -4682,8 +4682,8 @@
         if (curBadge === 'SL Hit' || curBadge === 'SL 1 Hit' || curBadge === 'SL 2 Hit' || curBadge === 'Tgt 2 Hit') {
             return { badge: curBadge, upgraded: false, reason: 'locked' };
         }
-        if (opts.expiryMismatch === true) {
-            return { badge: curBadge, upgraded: false, reason: 'expiry_mismatch' };
+        if (opts.expiryMismatch === true || opts.scaleMismatch === true || opts.isCorrupted === true) {
+            return { badge: curBadge, upgraded: false, reason: opts.expiryMismatch ? 'expiry_mismatch' : 'corrupt_or_scale_mismatch' };
         }
 
         const ltp = parseNotifNumericValue(liveLtp);
@@ -4705,7 +4705,12 @@
             tgt1 < entry
         );
 
-        // Only suppress extreme upward target spikes on corrupted cross-expiry records; never suppress genuine SL breaches
+        // Guard against illiquid / glitchy near-zero option prints (e.g. ₹0.05 on a ₹100+ contract) falsely closing OPEN trades
+        const isIlliquidGlitchTick = Boolean(hasOptTag && entry >= 15 && ltp < Math.max(0.5, entry * 0.05));
+        if (isIlliquidGlitchTick) {
+            return { badge: curBadge, upgraded: false, reason: 'illiquid_glitch_tick' };
+        }
+
         const suppressTargetOnCorrupt = Boolean(opts.isCorrupted === true && ltp >= entry * 2.5);
 
         if (curBadge === 'Tgt 1 Hit') {

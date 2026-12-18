@@ -1952,17 +1952,8 @@
 
             let row = null;
             if (Number.isFinite(targetStrike) && targetStrike > 0) {
-                row = ocData.rows.find(r => Math.abs(Number(r?.strike) - targetStrike) < 0.01) || null;
-                if (!row) {
-                    let bestDist = Infinity;
-                    for (let i = 0; i < ocData.rows.length; i++) {
-                        const d = Math.abs(Number(ocData.rows[i]?.strike) - targetStrike);
-                        if (Number.isFinite(d) && d < bestDist) {
-                            bestDist = d;
-                            row = ocData.rows[i];
-                        }
-                    }
-                }
+                // Only match the exact contract strike (never substitute a far-OTM/ITM strike whose LTP would falsely trigger SL/Target)
+                row = ocData.rows.find(r => Math.abs(Number(r?.strike) - targetStrike) <= 0.5) || null;
             } else {
                 row = ocData.rows.find(r => Boolean(r && r.isAtm)) || null;
                 if (!row) {
@@ -1984,7 +1975,16 @@
                 const flatLtp = targetType === 'PE' ? row.peLtp : row.ceLtp;
                 const leg = targetType === 'PE' ? row.pe : row.ce;
                 const ltpVal = Number(flatLtp ?? leg?.ltp ?? leg?.lastPrice);
-                if (Number.isFinite(ltpVal) && ltpVal > 0) {
+                const entryNumCheck = parseLedgerMoneyNum(item.entry);
+                const isSpotVsOptionMismatch = Boolean(
+                    Number.isFinite(entryNumCheck) &&
+                    entryNumCheck > 1000 &&
+                    !(Number(item.optStrike) > 0) &&
+                    Number.isFinite(ltpVal) &&
+                    ltpVal > 0 &&
+                    ltpVal < entryNumCheck * 0.15
+                );
+                if (Number.isFinite(ltpVal) && ltpVal > 0 && !isSpotVsOptionMismatch) {
                     return {
                         ltp: ltpVal,
                         text: `₹${formatLedgerNumber(ltpVal, dec)}`,

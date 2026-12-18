@@ -7520,6 +7520,7 @@
             r &&
             normalizeChartTabSource(r.source) === targetSrc &&
             getScriptCodeForChart(r.scriptCode || r.symbol) === scriptCode &&
+            (!direction || !r.direction || String(r.direction).toUpperCase() === String(direction).toUpperCase()) &&
             (!sec || Math.abs((Number(r.signalTimeSec) || 0) - sec) <= 600)
         ) || null;
     }
@@ -8345,7 +8346,8 @@
         }
 
         // 3) Real-time Greek delta fallback when OC isn't loaded yet (e.g. GOLDM/SILVERM pre-OC or initial render)
-        if (spotVal > 0 && Number.isFinite(spotEntryNum) && spotEntryNum > 0 && Number.isFinite(entryNum) && entryNum > 0 && AioEng && typeof AioEng.computeLiveAtmOptionLtp === 'function') {
+        const isSpotScaleSane = spotVal > 0 && Number.isFinite(spotEntryNum) && spotEntryNum > 0 && (Math.abs(spotVal - spotEntryNum) / spotEntryNum) < 0.25;
+        if (isSpotScaleSane && Number.isFinite(entryNum) && entryNum > 0 && AioEng && typeof AioEng.computeLiveAtmOptionLtp === 'function') {
             const deltaEst = AioEng.computeLiveAtmOptionLtp({
                 ocData: null,
                 optStrike: Number(it.optStrike) || null,
