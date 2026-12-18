@@ -159,8 +159,8 @@
             wsDisabledByUser = pref === 'http';
         } catch (_) {}
 
-        if (wsDisabledByUser) {
-            setStreamStatusUi('HTTP Live · 2x/s', false);
+        if (wsDisabledByUser || /\.workers\.dev$/i.test(location.hostname)) {
+            setStreamStatusUi('HTTPS Live · 3x/s', false);
             return;
         }
         if (wsConn && (wsConn.readyState === WebSocket.OPEN || wsConn.readyState === WebSocket.CONNECTING)) {

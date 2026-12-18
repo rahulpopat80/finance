@@ -4,7 +4,7 @@ import yahooHandler from './api/yahoo.js';
 import corporateHandler from './api/corporate.js';
 import mmiHandler from './api/mmi.js';
 import optionChainHandler from './api/option-chain.js';
-import liveMarketHandler, { getLiveMarketSnapshot } from './api/live-market.js';
+import liveMarketHandler from './api/live-market.js';
 import optionTipsHandler from './api/option-tips.js';
 import samcoProxyHandler from './api/samco-proxy.js';
 import waProxyHandler from './api/wa-proxy.js';
@@ -256,8 +256,22 @@ export default {
       });
     }
 
-    if (pathname === '/api/market-stream' && request.headers.get('Upgrade')?.toLowerCase() === 'websocket') {
-      return handleMarketStreamWs(ctx);
+    if (pathname === '/api/market-stream') {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          fallback: 'http',
+          runtime: 'cloudflare-workers',
+          reason: 'Use /api/live-market HTTPS polling on Cloudflare Workers.',
+        }),
+        {
+          status: 426,
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+          },
+        }
+      );
     }
 
     if (pathname.startsWith('/api/push')) {

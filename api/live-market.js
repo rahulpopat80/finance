@@ -1374,7 +1374,15 @@ export async function getLiveMarketSnapshot() {
 
     let goldMini = mcxGoldMiniContracts[0]
         ? { ...mcxGoldMiniContracts[0] }
-        : (cachedPayload?.goldMini ? applyMcxLiveParity('GOLDM', cachedPayload.goldMini, goldUsd, usdInr, liveXauSpot) : null);
+        : (cachedPayload?.goldMini
+            ? applyMcxLiveParity('GOLDM', cachedPayload.goldMini, goldUsd, usdInr, liveXauSpot)
+            : applyMcxLiveParity('GOLDM', (tvMcxGold || gold) ? {
+                ...(tvMcxGold || gold),
+                contractSymbol: 'GOLDM',
+                expiry: mcxExpiryCache.GOLDM?.expiry || gold?.expiry || '',
+                isCurrentBenchmark: true,
+                source: tvMcxGold ? 'MCX Live (TV)' : 'MCX Parity'
+            } : null, goldUsd, usdInr, liveXauSpot));
 
     let silver = mcxSilverContracts[0]
         ? { ...mcxSilverContracts[0] }
@@ -1388,7 +1396,15 @@ export async function getLiveMarketSnapshot() {
 
     let silverMini = mcxSilverMiniContracts[0]
         ? { ...mcxSilverMiniContracts[0] }
-        : (cachedPayload?.silverMini ? applyMcxLiveParity('SILVERM', cachedPayload.silverMini, silverUsd, usdInr, liveXagSpot) : null);
+        : (cachedPayload?.silverMini
+            ? applyMcxLiveParity('SILVERM', cachedPayload.silverMini, silverUsd, usdInr, liveXagSpot)
+            : applyMcxLiveParity('SILVERM', (tvMcxSilver || silver) ? {
+                ...(tvMcxSilver || silver),
+                contractSymbol: 'SILVERM',
+                expiry: mcxExpiryCache.SILVERM?.expiry || silver?.expiry || '',
+                isCurrentBenchmark: true,
+                source: tvMcxSilver ? 'MCX Live (TV)' : 'MCX Parity'
+            } : null, silverUsd, usdInr, liveXagSpot));
 
     // Build COMEX Gold/Silver & NASDAQ Futures contracts cleanly from parallel fetches
     const comexGoldContracts = mergeFrontIntoYahooContracts(
