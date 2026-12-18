@@ -8691,8 +8691,8 @@ function resolveHeaderSelectedContract(key, item) {
 
     let matched = !isStaleOrAuto ? contracts.find(c => String(c.id) === savedId) : null;
     if (!matched) {
-        // Always auto-select the active current applicable expiry (contracts[0]) without user intervention
-        matched = contracts[0];
+        // Always auto-select the active current applicable expiry with a valid live price
+        matched = contracts.find(c => Number.isFinite(Number(c?.price)) && Number(c.price) > 0) || contracts[0];
         if (rawSaved && window.__rfHeaderSelectedExpiries) {
             delete window.__rfHeaderSelectedExpiries[key];
             saveHeaderSelectedExpiries();
@@ -8748,11 +8748,29 @@ function resolveHeaderSelectedContract(key, item) {
 
 window.applyLiveMarketPayload = function(d, opts = {}) {
     if (!d) return;
+    const prev = lastLiveMarketPayload;
+    const hasPrice = (n) => Boolean(n && Number.isFinite(Number(n.price)) && Number(n.price) > 0);
+    const merged = prev ? {
+        ...d,
+        nifty: hasPrice(d.nifty) ? d.nifty : (prev.nifty || d.nifty),
+        sensex: hasPrice(d.sensex) ? d.sensex : (prev.sensex || d.sensex),
+        banknifty: hasPrice(d.banknifty) ? d.banknifty : (prev.banknifty || d.banknifty),
+        gold: hasPrice(d.gold) ? d.gold : (prev.gold || d.gold),
+        goldMini: hasPrice(d.goldMini) ? d.goldMini : (prev.goldMini || d.goldMini),
+        silver: hasPrice(d.silver) ? d.silver : (prev.silver || d.silver),
+        silverMini: hasPrice(d.silverMini) ? d.silverMini : (prev.silverMini || d.silverMini),
+        goldUsd: hasPrice(d.goldUsd) ? d.goldUsd : (prev.goldUsd || d.goldUsd),
+        silverUsd: hasPrice(d.silverUsd) ? d.silverUsd : (prev.silverUsd || d.silverUsd),
+        usdInr: hasPrice(d.usdInr) ? d.usdInr : (prev.usdInr || d.usdInr),
+        nasdaq: hasPrice(d.nasdaq) ? d.nasdaq : (prev.nasdaq || d.nasdaq),
+        hangseng: hasPrice(d.hangseng) ? d.hangseng : (prev.hangseng || d.hangseng)
+    } : d;
+    d = merged;
     lastLiveMarketPayload = d;
     if (!opts.fromOfflineCache && typeof persistLastLiveMarketSnapshot === 'function') {
-        persistLastLiveMarketSnapshot(d);
+        try { persistLastLiveMarketSnapshot(d); } catch (_) {}
     }
-    wireHeaderExpirySelectors();
+    try { wireHeaderExpirySelectors(); } catch (_) {}
 
     const gUsdRaw = d.goldUsd || d.gold?.usd;
     const sUsdRaw = d.silverUsd || d.silver?.usd;
@@ -8799,19 +8817,21 @@ window.applyLiveMarketPayload = function(d, opts = {}) {
 
     // 1B. Push live WebSocket tick immediately into active Candle Chart (normal tab, fullscreen, or new-tab fullscreen)
     if (typeof updateActiveBenchmarkCandleFromStream === 'function') {
-        updateActiveBenchmarkCandleFromStream(d, {
-            nifty: activeNifty,
-            sensex: activeSensex,
-            bankNifty: activeBankNifty,
-            gold: activeGold,
-            goldMini: activeGoldMini,
-            silver: activeSilver,
-            silverMini: activeSilverMini,
-            gUsd: activeGoldUsd,
-            sUsd: activeSilverUsd,
-            nasdaq: activeNasdaq,
-            hangseng: activeHangSeng
-        });
+        try {
+            updateActiveBenchmarkCandleFromStream(d, {
+                nifty: activeNifty,
+                sensex: activeSensex,
+                bankNifty: activeBankNifty,
+                gold: activeGold,
+                goldMini: activeGoldMini,
+                silver: activeSilver,
+                silverMini: activeSilverMini,
+                gUsd: activeGoldUsd,
+                sUsd: activeSilverUsd,
+                nasdaq: activeNasdaq,
+                hangseng: activeHangSeng
+            });
+        } catch (_) {}
     }
     // 1C. Push the exact same 2x/s live WebSocket ticks into active AI Charts & AI DIGITAL panes
     const aiStreamSnapshot = {
@@ -8829,16 +8849,16 @@ window.applyLiveMarketPayload = function(d, opts = {}) {
         '^HSI': activeHangSeng
     };
     if (window.RfAiCharts && typeof window.RfAiCharts.applyLiveMarketStream === 'function') {
-        window.RfAiCharts.applyLiveMarketStream(d, aiStreamSnapshot);
+        try { window.RfAiCharts.applyLiveMarketStream(d, aiStreamSnapshot); } catch (_) {}
     }
     if (window.RfAiDigital && typeof window.RfAiDigital.applyLiveMarketStream === 'function') {
-        window.RfAiDigital.applyLiveMarketStream(d, aiStreamSnapshot);
+        try { window.RfAiDigital.applyLiveMarketStream(d, aiStreamSnapshot); } catch (_) {}
     }
     if (window.RfCandleBasic && typeof window.RfCandleBasic.applyLiveMarketStream === 'function') {
-        window.RfCandleBasic.applyLiveMarketStream(d, aiStreamSnapshot);
+        try { window.RfCandleBasic.applyLiveMarketStream(d, aiStreamSnapshot); } catch (_) {}
     }
     if (window.RahulAllInOneTerminal && typeof window.RahulAllInOneTerminal.applyLiveMarketStream === 'function') {
-        window.RahulAllInOneTerminal.applyLiveMarketStream(d, aiStreamSnapshot);
+        try { window.RahulAllInOneTerminal.applyLiveMarketStream(d, aiStreamSnapshot); } catch (_) {}
     }
 
     // 2. Update Call Put tab live strip (including separate INR, Mini & USD Gold/Silver cards, NASDAQ & HANG SENG)
@@ -8915,9 +8935,9 @@ window.applyLiveMarketPayload = function(d, opts = {}) {
     }
 
     // 4. Update Market Overview cards & breadth
-    window.RfTerminalUI?.renderMarketOverview(d);
+    try { window.RfTerminalUI?.renderMarketOverview(d); } catch (_) {}
     if (typeof window.onLiveMarketTickForNotifications === 'function') {
-        window.onLiveMarketTickForNotifications(d);
+        try { window.onLiveMarketTickForNotifications(d); } catch (_) {}
     }
 };
 

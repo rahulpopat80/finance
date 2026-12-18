@@ -30,6 +30,7 @@
     let wsConn = null;
     let wsConnected = false;
     let lastWsMessageAt = 0;
+    let lastMarketTickAt = 0;
     let wsReconnectTimer = null;
     let wsDisabledByUser = false;
     let orderSide = 'BUY';
@@ -189,14 +190,24 @@
                     return;
                 }
                 if (msg && msg.type === 'market_tick' && msg.data) {
-                    lastWsMessageAt = Date.now();
+                    const now = Date.now();
+                    lastWsMessageAt = now;
+                    lastMarketTickAt = now;
                     lastLiveSnapshot = msg.data;
-                    window.RfNetHealth?.reportWsTick?.(lastWsMessageAt);
+                    window.RfNetHealth?.reportWsTick?.(now);
                     if (typeof window.applyLiveMarketPayload === 'function') {
-                        window.applyLiveMarketPayload(msg.data);
+                        try {
+                            window.applyLiveMarketPayload(msg.data);
+                        } catch (err) {
+                            console.warn('[WS applyLiveMarketPayload]', err);
+                        }
                     }
                     if (typeof window.onLiveMarketTickForNotifications === 'function') {
-                        window.onLiveMarketTickForNotifications(msg.data);
+                        try {
+                            window.onLiveMarketTickForNotifications(msg.data);
+                        } catch (err) {
+                            console.warn('[WS onLiveMarketTickForNotifications]', err);
+                        }
                     }
                 }
             } catch (_) {}
@@ -230,7 +241,7 @@
     }
 
     function isMarketStreamWsActive() {
-        return wsConnected && wsConn && wsConn.readyState === WebSocket.OPEN && lastWsMessageAt > 0 && (Date.now() - lastWsMessageAt) < 3000;
+        return wsConnected && wsConn && wsConn.readyState === WebSocket.OPEN && lastMarketTickAt > 0 && (Date.now() - lastMarketTickAt) < 2500;
     }
 
     function renderMarketOverview(d) {
