@@ -1040,70 +1040,100 @@ export default async function handler(req, res) {
         });
     }
 
-    const rawSymbol = String(req.query?.symbol || 'NIFTY').trim().toUpperCase().replace(/[^A-Z0-9&.-]/g, '');
-    const symbolAlias = rawSymbol === '^NSEI' || rawSymbol === 'NIFTY50' ? 'NIFTY'
-        : (rawSymbol === '^NSEBANK' ? 'BANKNIFTY'
-            : (rawSymbol === '^BSESN' ? 'SENSEX'
-                : (rawSymbol === '^IXIC' || rawSymbol === '^NDX' || rawSymbol === 'NDX' ? 'NASDAQ'
-                    : (rawSymbol === '^HSI' || rawSymbol === 'HSI' ? 'HANGSENG'
-                        : (rawSymbol === 'GOLDM_INR' || rawSymbol === 'GOLDM' || rawSymbol === 'GOLDMINI' ? 'GOLDM'
-                            : (rawSymbol === 'SILVERM_INR' || rawSymbol === 'SILVERM' || rawSymbol === 'SILVERMINI' ? 'SILVERM'
-                                : (rawSymbol === 'GOLD_INR' || rawSymbol === 'GC=F' ? 'GOLD'
-                                    : (rawSymbol === 'SILVER_INR' || rawSymbol === 'SI=F' ? 'SILVER' : (rawSymbol || 'NIFTY')))))))));
+    async function resolveSingleChain(rawSymInput, expiry, fullChain) {
+        const rawSymbol = String(rawSymInput || 'NIFTY').trim().toUpperCase().replace(/[^A-Z0-9&.-]/g, '');
+        const symbolAlias = rawSymbol === '^NSEI' || rawSymbol === 'NIFTY50' ? 'NIFTY'
+            : (rawSymbol === '^NSEBANK' ? 'BANKNIFTY'
+                : (rawSymbol === '^BSESN' ? 'SENSEX'
+                    : (rawSymbol === '^IXIC' || rawSymbol === '^NDX' || rawSymbol === 'NDX' ? 'NASDAQ'
+                        : (rawSymbol === '^HSI' || rawSymbol === 'HSI' ? 'HANGSENG'
+                            : (rawSymbol === 'GOLDM_INR' || rawSymbol === 'GOLDM' || rawSymbol === 'GOLDMINI' ? 'GOLDM'
+                                : (rawSymbol === 'SILVERM_INR' || rawSymbol === 'SILVERM' || rawSymbol === 'SILVERMINI' ? 'SILVERM'
+                                    : (rawSymbol === 'GOLD_INR' || rawSymbol === 'GC=F' ? 'GOLD'
+                                        : (rawSymbol === 'SILVER_INR' || rawSymbol === 'SI=F' ? 'SILVER' : (rawSymbol || 'NIFTY')))))))));
 
-    const expiry = req.query?.expiry ? String(req.query.expiry).trim() : '';
-    const fullChain = req.query?.full === '1' || req.query?.full === 'true';
-    const cacheKey = `${symbolAlias}:${expiry}:${fullChain ? 'full' : 'win'}`;
+        const cacheKey = `${symbolAlias}:${expiry}:${fullChain ? 'full' : 'win'}`;
+        const isMcxMetal = Boolean(GROWW_MCX_SLUGS[symbolAlias]);
+        const cacheTtlMs = isMcxMetal ? 1500 : 800;
+        const cached = chainCache.get(cacheKey);
+        if (cached && (Date.now() - cached.ts) < cacheTtlMs) {
+            return cached.data;
+        }
 
-    const isMcxMetal = Boolean(GROWW_MCX_SLUGS[symbolAlias]);
-    const cacheTtlMs = isMcxMetal ? 1500 : 350;
-    const cached = chainCache.get(cacheKey);
-    if (cached && (Date.now() - cached.ts) < cacheTtlMs) {
-        return res.status(200).json(cached.data);
-    }
-
-    try {
-        let promise = chainInFlight.get(cacheKey);
-        if (!promise) {
-            promise = (async () => {
-                if (isMcxMetal) {
-                    try {
-                        return await fetchGrowwMcxOptionChain(symbolAlias, expiry, fullChain);
-                    } catch (mcxErr) {
-                        console.warn(`[API /option-chain] Groww MCX failed for ${symbolAlias}, trying Yahoo fallback:`, mcxErr.message);
+        try {
+            let promise = chainInFlight.get(cacheKey);
+            if (!promise) {
+                promise = (async () => {
+                    if (isMcxMetal) {
+                        try {
+                            return await fetchGrowwMcxOptionChain(symbolAlias, expiry, fullChain);
+                        } catch (mcxErr) {
+                            console.warn(`[API /option-chain] Groww MCX failed for ${symbolAlias}, trying Yahoo fallback:`, mcxErr.message);
+                            return await fetchYahooOptionChain(symbolAlias, expiry, fullChain);
+                        }
+                    }
+                    if (symbolAlias === 'NASDAQ' || symbolAlias === 'HANGSENG') {
                         return await fetchYahooOptionChain(symbolAlias, expiry, fullChain);
                     }
-                }
-                if (symbolAlias === 'NASDAQ' || symbolAlias === 'HANGSENG') {
-                    return await fetchYahooOptionChain(symbolAlias, expiry, fullChain);
-                }
-                if (symbolAlias === 'GIFTNIFTY') {
-                    return await fetchGiftNiftyOptionChain(expiry, fullChain);
-                }
-                if (symbolAlias === 'SENSEX') {
-                    try {
-                        return await fetchGrowwOptionChain('SENSEX', expiry, fullChain);
-                    } catch (growwErr) {
-                        console.warn('[API /option-chain] Groww SENSEX failed, trying BSE fallback:', growwErr.message);
-                        return await fetchBseSensexOptionChain(expiry, fullChain);
+                    if (symbolAlias === 'GIFTNIFTY') {
+                        return await fetchGiftNiftyOptionChain(expiry, fullChain);
                     }
-                }
-                return await fetchGrowwOptionChain(symbolAlias, expiry, fullChain);
-            })();
-            chainInFlight.set(cacheKey, promise);
-            promise.finally(() => {
-                if (chainInFlight.get(cacheKey) === promise) chainInFlight.delete(cacheKey);
-            }).catch(() => {});
-        }
+                    if (symbolAlias === 'SENSEX') {
+                        try {
+                            return await fetchGrowwOptionChain('SENSEX', expiry, fullChain);
+                        } catch (growwErr) {
+                            console.warn('[API /option-chain] Groww SENSEX failed, trying BSE fallback:', growwErr.message);
+                            return await fetchBseSensexOptionChain(expiry, fullChain);
+                        }
+                    }
+                    return await fetchGrowwOptionChain(symbolAlias, expiry, fullChain);
+                })();
+                chainInFlight.set(cacheKey, promise);
+                promise.finally(() => {
+                    if (chainInFlight.get(cacheKey) === promise) chainInFlight.delete(cacheKey);
+                }).catch(() => {});
+            }
 
-        const data = await promise;
-        chainCache.set(cacheKey, { data, ts: Date.now() });
+            const data = await promise;
+            chainCache.set(cacheKey, { data, ts: Date.now() });
+            return data;
+        } catch (err) {
+            console.warn(`[API /option-chain] Error for ${symbolAlias}:`, err.message);
+            if (cached) {
+                return { ...cached.data, stale: true };
+            }
+            throw err;
+        }
+    }
+
+    const fullChain = req.query?.full === '1' || req.query?.full === 'true';
+
+    // Multi-symbol batch mode (?symbols=NIFTY|2026-12-22,RELIANCE|2026-12-29) cuts edge Worker requests by ~5x
+    if (req.query?.symbols) {
+        const specs = String(req.query.symbols)
+            .split(',')
+            .map(s => s.trim())
+            .filter(Boolean)
+            .slice(0, 6);
+        const results = {};
+        await Promise.allSettled(specs.map(async (spec) => {
+            const [symPart, expPart = ''] = spec.split('|');
+            const cleanSym = String(symPart || '').trim().toUpperCase();
+            if (!cleanSym) return;
+            try {
+                results[`${cleanSym}|${expPart}`] = await resolveSingleChain(cleanSym, String(expPart || '').trim(), fullChain);
+            } catch (err) {
+                results[`${cleanSym}|${expPart}`] = { error: err?.message || 'Unavailable' };
+            }
+        }));
+        return res.status(200).json({ results });
+    }
+
+    const expiry = req.query?.expiry ? String(req.query.expiry).trim() : '';
+    try {
+        const data = await resolveSingleChain(req.query?.symbol || 'NIFTY', expiry, fullChain);
         return res.status(200).json(data);
     } catch (err) {
-        console.warn(`[API /option-chain] Error for ${symbolAlias}:`, err.message);
-        if (cached) {
-            return res.status(200).json({ ...cached.data, stale: true });
-        }
-        return res.status(502).json({ error: err.message || 'Option chain unavailable' });
+        return res.status(502).json({ error: err?.message || 'Option chain unavailable' });
     }
 }

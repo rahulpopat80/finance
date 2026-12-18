@@ -307,7 +307,8 @@ function startDashboardAfterLogin() {
         window.RfTerminalUI.connectMarketStream();
     }
 
-    // Live 3x/sec (330ms) feed for NIFTY 50, SENSEX, BANK NIFTY, GOLD/10g, GOLD MINI, SILVER/1kg, SILVER MINI, USD, NASDAQ, HANG SENG & Breadth
+    const isWorkersHost = typeof location !== 'undefined' && /\.workers\.dev$/i.test(location.hostname);
+    // Live feed for NIFTY 50, SENSEX, BANK NIFTY, GOLD/10g, GOLD MINI, SILVER/1kg, SILVER MINI, USD, NASDAQ, HANG SENG & Breadth
     if (typeof fetchLiveMarket1s === 'function') {
         fetchLiveMarket1s(true);
     }
@@ -317,7 +318,7 @@ function startDashboardAfterLogin() {
             if (typeof fetchLiveMarket1s === 'function') {
                 fetchLiveMarket1s();
             }
-        }, 330);
+        }, isWorkersHost ? 1500 : 330);
     }
 
     // Fetch segment indices (Large/Mid/Small Cap leader) every 15s via live NSE/Groww (was 1s, which crowded connection pool)
@@ -416,10 +417,10 @@ function startDashboardAfterLogin() {
             } finally {
                 isAutoRefreshInFlight = false;
             }
-        }, 500);
+        }, isWorkersHost ? 1500 : 500);
     }
 
-    // 2x/sec (500ms) live updater for કોલ પુટ (Call Put) Option Chain & Tickertape Market Mood Index
+    // Live updater for કોલ પુટ (Call Put) Option Chain & Tickertape Market Mood Index
     if (!callPutTimer) {
         callPutTimer = setInterval(() => {
             if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
@@ -427,10 +428,10 @@ function startDashboardAfterLogin() {
             if (typeof fetchCallPutAndMmiData === 'function') {
                 fetchCallPutAndMmiData(false);
             }
-        }, 500);
+        }, isWorkersHost ? 1500 : 500);
     }
 
-    // 2x/sec (500ms) live updater for OPTION TIPS (Options CE/PE + Gold/Silver + All NSE + 12 Brokerages)
+    // Live updater for OPTION TIPS (Options CE/PE + Gold/Silver + All NSE + 12 Brokerages)
     if (!optionTipsTimer) {
         optionTipsTimer = setInterval(() => {
             if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
@@ -438,17 +439,17 @@ function startDashboardAfterLogin() {
             if (typeof window.fetchOptionTipsData === 'function') {
                 window.fetchOptionTipsData(false);
             }
-        }, 500);
+        }, isWorkersHost ? 1500 : 500);
     }
 
-    // Live 2x/sec (500ms) candle updater for active Candle Chart tab or open Research/Price modals
+    // Live candle updater for active Candle Chart tab or open Research/Price modals
     if (!candle1sTimer) {
         candle1sTimer = setInterval(() => {
             if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
             if (typeof refreshVisibleCandles1s === 'function') {
                 refreshVisibleCandles1s();
             }
-        }, 500);
+        }, isWorkersHost ? 1500 : 500);
     }
 
     // Immediately hydrate last saved live market snapshot so offline/slow starts show latest prices instantly
@@ -1623,8 +1624,8 @@ function initEvents() {
         navigator.serviceWorker.addEventListener('controllerchange', () => {
             if (!hadSwController || swReloadPending) return;
             try {
-                if (sessionStorage.getItem('rf_sw_reloaded_v81') === '1') return;
-                sessionStorage.setItem('rf_sw_reloaded_v81', '1');
+                if (sessionStorage.getItem('rf_sw_reloaded_v82') === '1') return;
+                sessionStorage.setItem('rf_sw_reloaded_v82', '1');
             } catch (_) {}
             swReloadPending = true;
             window.location.reload();
@@ -8963,6 +8964,7 @@ window.fetchLiveMarket1s = async function(force = false) {
         const res = await fetchWithTimeout('/api/live-market', { cache: 'no-store' }, timeoutMs);
         if (!res.ok) return;
         const d = await res.json();
+        window.RfNetHealth?.reportHttpHealthy?.();
         window.applyLiveMarketPayload(d);
     } catch (err) {
         console.warn('[Live Market 3x/s]', err.message);

@@ -6389,9 +6389,12 @@
         const cleanOc = String(ocSym || '').trim().toUpperCase();
         const chartSym = aidOcToChartSymbol(cleanOc);
 
+        const cachedOc = aidLiveOcCache.get(cleanOc);
+        const cachedOcAgeMs = Date.now() - (aidLiveOcFetchedAt.get(cleanOc) || 0);
+        const reuseCachedOc = Boolean(cachedOc && Array.isArray(cachedOc.rows) && cachedOc.rows.length > 0 && cachedOcAgeMs < 20000);
         const [yRes, parsedOc] = await Promise.all([
             fetch(`/api/yahoo?symbol=${encodeURIComponent(chartSym)}&interval=5m`, { cache: 'no-store' }),
-            fetchMonthlyOptionChain(cleanOc).catch(() => null)
+            reuseCachedOc ? Promise.resolve(cachedOc) : fetchMonthlyOptionChain(cleanOc).catch(() => null)
         ]);
         if (!yRes.ok) return;
         const yData = await yRes.json();
@@ -7082,12 +7085,12 @@
             const nowSec = Math.floor(nowMs / 1000);
             if (!aidScanState.indices.baselineDone && !aidScanState.indices.inFlight) {
                 scanAiDigitalScriptsForLedger('indices', true, { silent: true });
-            } else if ((nowMs - (aidScanState.indices.lastCompletedAt || 0)) >= 6000 && api && typeof api.isWithinLedgerSessionWindow === 'function' && api.isWithinLedgerSessionWindow(nowSec, 'NIFTY', 'ai_charts', '5m')) {
+            } else if ((nowMs - (aidScanState.indices.lastCompletedAt || 0)) >= 20000 && api && typeof api.isWithinLedgerSessionWindow === 'function' && api.isWithinLedgerSessionWindow(nowSec, 'NIFTY', 'ai_charts', '5m')) {
                 scanAiDigitalScriptsForLedger('indices', true, { silent: !aidScanState.indices.baselineDone });
             }
             if (!aidScanState.stocks.baselineDone && !aidScanState.stocks.inFlight) {
                 scanAiDigitalScriptsForLedger('stocks', true, { silent: true });
-            } else if ((nowMs - (aidScanState.stocks.lastCompletedAt || 0)) >= 15000 && api && typeof api.isWithinLedgerSessionWindow === 'function' && api.isWithinLedgerSessionWindow(nowSec, 'RELIANCE', 'ai_charts', '5m')) {
+            } else if ((nowMs - (aidScanState.stocks.lastCompletedAt || 0)) >= 60000 && api && typeof api.isWithinLedgerSessionWindow === 'function' && api.isWithinLedgerSessionWindow(nowSec, 'RELIANCE', 'ai_charts', '5m')) {
                 scanAiDigitalScriptsForLedger('stocks', true, { silent: !aidScanState.stocks.baselineDone });
             }
         } catch (_) {}
@@ -8726,11 +8729,49 @@
         notifLiveOcRefreshInFlight = true;
         notifLastOcFetchMs = Date.now();
         try {
-            const batchSize = 6;
+            const chunkSize = 5;
             const bust = Date.now();
-            for (let i = 0; i < targets.length; i += batchSize) {
-                const batch = targets.slice(i, i + batchSize);
-                await Promise.allSettled(batch.map(async ({ code, expIso }) => {
+            const chunks = [];
+            for (let i = 0; i < targets.length; i += chunkSize) {
+                chunks.push(targets.slice(i, i + chunkSize));
+            }
+            await Promise.allSettled(chunks.map(async (group) => {
+                const specs = group.map(({ code, expIso }) => {
+                    const resolvedExp = expIso || resolveMonthlyTargetExpiryIso(code) || '';
+                    return { code, expIso: resolvedExp, key: `${code}|${resolvedExp}` };
+                });
+                const queryVal = specs.map(s => s.key).join(',');
+                const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                const tid = ctrl ? setTimeout(() => ctrl.abort(), 5000) : null;
+                try {
+                    const res = await fetch(`/api/option-chain?symbols=${encodeURIComponent(queryVal)}&full=1&_t=${bust}`, {
+                        cache: 'no-store',
+                        signal: ctrl ? ctrl.signal : undefined
+                    });
+                    if (res.ok) {
+                        const json = await res.json();
+                        const results = json && typeof json.results === 'object' ? json.results : null;
+                        if (results) {
+                            window.RfNetHealth?.reportHttpHealthy?.();
+                            for (const sp of specs) {
+                                const data = results[sp.key];
+                                if (data && Array.isArray(data.rows) && data.rows.length > 0) {
+                                    storeAidLiveOcCache(sp.code, data);
+                                    if (Number.isFinite(Number(data.spotPrice)) && Number(data.spotPrice) > 0) {
+                                        aidLiveSpotCache.set(sp.code, Number(data.spotPrice));
+                                    }
+                                    applyLiveLtpToNotificationRows(sp.code);
+                                }
+                            }
+                            return;
+                        }
+                    }
+                } catch (_) {
+                    // Fallback below if batch endpoint unavailable
+                } finally {
+                    if (tid) clearTimeout(tid);
+                }
+                await Promise.allSettled(group.map(async ({ code, expIso }) => {
                     try {
                         const data = await fetchMonthlyOptionChain(code, expIso, bust);
                         if (data && Array.isArray(data.rows) && data.rows.length > 0) {
@@ -8742,7 +8783,7 @@
                         }
                     } catch (_) {}
                 }));
-            }
+            }));
             notifLastOcFetchMs = Date.now();
         } finally {
             notifLiveOcRefreshInFlight = false;
@@ -8757,10 +8798,12 @@
         if (!notifPane || notifPane.classList.contains('hidden')) return;
         if (sessionStorage.getItem('isLoggedIn') !== 'true') return;
         applyLiveLtpToNotificationRows();
+        const isWorkersHost = typeof location !== 'undefined' && /\.workers\.dev$/i.test(location.hostname);
         if (notifPane.classList.contains('is-notif-fullscreen')) {
             updateNotificationFullscreenLiveIndices(notifLastMarketPayload);
             const wsActive = Boolean(window.RfTerminalUI?.isMarketStreamWsActive?.());
-            if (!wsActive && !notifLiveMarketFetchInFlight && (Date.now() - notifLastMarketTickMs) >= 650) {
+            const lmCooldown = isWorkersHost ? 1600 : 800;
+            if (!wsActive && !notifLiveMarketFetchInFlight && (Date.now() - notifLastMarketTickMs) >= lmCooldown) {
                 notifLiveMarketFetchInFlight = true;
                 fetch('/api/live-market', { cache: 'no-store' })
                     .then(r => (r.ok ? r.json() : null))
@@ -8779,7 +8822,8 @@
                     .finally(() => { notifLiveMarketFetchInFlight = false; });
             }
         }
-        if ((Date.now() - notifLastOcFetchMs) >= 500) {
+        const ocPollMs = isWorkersHost ? 2000 : 800;
+        if ((Date.now() - notifLastOcFetchMs) >= ocPollMs) {
             refreshVisibleNotificationLivePrices();
         }
     }, 380);

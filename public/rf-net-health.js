@@ -7,7 +7,7 @@
 
     const DEFAULT_SLOW_THRESHOLD_MS = 1500;
     const PROBE_TIMEOUT_MS = 4500;
-    const PROBE_INTERVAL_MS = 4000;
+    const PROBE_INTERVAL_MS = (typeof location !== 'undefined' && /\.workers\.dev$/i.test(location.hostname)) ? 15000 : 6000;
     const FAST_CONFIRM_DELAY_MS = 600;
     const WS_ALIVE_WINDOW_MS = 4500;
 
@@ -438,8 +438,25 @@
         if (state.timerId) clearInterval(state.timerId);
         state.timerId = setInterval(() => {
             if (document.visibilityState === 'hidden') return;
+            if (state.lastHealthyAt > 0 && (Date.now() - state.lastHealthyAt) < Math.max(PROBE_INTERVAL_MS - 1000, 12000)) {
+                renderBeacon();
+                return;
+            }
             checkNow();
         }, PROBE_INTERVAL_MS);
+    }
+
+    function reportHttpHealthy(rttMs = 120) {
+        state.online = true;
+        state.lastProbeOk = true;
+        state.consecutiveFailures = 0;
+        state.consecutiveSlow = 0;
+        state.lastHealthyAt = Date.now();
+        if (Number.isFinite(Number(rttMs)) && Number(rttMs) > 0) {
+            state.lastRttMs = Number(rttMs);
+            state.lastHealthyRttMs = Number(rttMs);
+        }
+        renderBeacon();
     }
 
     root.RfNetHealth = {
@@ -447,6 +464,7 @@
         checkNow,
         reportWsTick,
         reportWsPong,
+        reportHttpHealthy,
         getState: () => ({ ...state, evaluation: state.lastEvaluation })
     };
 

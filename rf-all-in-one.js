@@ -13,8 +13,8 @@
     const STORAGE_SOUND_KEY = 'rf_aio_sound_enabled_v1';
     const STORAGE_LOCKED_SIGNALS_PREFIX = 'rf_aio_locked_signals_v8_';
     const TICK_INTERVAL_MS = 330; // ~3 ticks/sec (ONLY when exchange is OPEN)
-    const OC_LIVE_POLL_MS = 2000; // Paced Option Chain anchor refresh (leaves connection slots free)
-    const LIVE_POLL_MS = 15000;   // Periodic fallback live market anchor refresh
+    const OC_LIVE_POLL_MS = 5000; // Paced Option Chain anchor refresh (leaves Worker quota & connection slots free)
+    const LIVE_POLL_MS = 30000;   // Periodic fallback live market anchor refresh
 
     const MCX_INSTRUMENTS = {
         GOLDM: {
@@ -366,6 +366,13 @@
     async function refreshOpenOptionChainsFast() {
         if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
         if (state.ocRefreshInFlight || state.masterSignals.length === 0) return;
+        // Skip background AIO OC polling when AIO tab is hidden and no RUNNING signals exist
+        const aioShell = document.getElementById('all-in-one-tab-content');
+        const isAioVisible = Boolean(aioShell && !aioShell.classList.contains('hidden'));
+        if (!isAioVisible) {
+            const hasRunning = state.masterSignals.some(s => s && String(s.status || 'RUNNING').toUpperCase() === 'RUNNING');
+            if (!hasRunning) return;
+        }
         const symsToFetch = new Set();
         for (const sig of state.masterSignals) {
             if (!sig || !sig.symbolCode) continue;
@@ -3366,11 +3373,12 @@
                 fetchLiveMarketAnchors();
             }, LIVE_POLL_MS);
         }
-        // Fast 5s 5m candle scan across open segments so Master Signal Log & NOTIFICATION MSG update with minimal LTP drift
+        // 20s 5m candle scan across open segments (5m bars don't close faster, prevents Worker quota exhaustion)
         if (!state.candleScanTimer) {
             state.candleScanTimer = window.setInterval(() => {
+                if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
                 refreshOpenMarketCandlesForSignals();
-            }, 5000);
+            }, 20000);
         }
     }
 

@@ -30,6 +30,7 @@ const staticFiles = [
   'apple-touch-icon.png',
   'robots.txt',
   'sitemap.xml',
+  '_headers',
 ];
 
 fs.mkdirSync(publicDir, { recursive: true });
