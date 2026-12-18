@@ -1,0 +1,21 @@
+{
+  "name": "rahul-finance-bhavcopy",
+  "version": "1.0.0",
+  "description": "Rahul Finance – Stock Research & Portfolio Tracker",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js && node --check api/ibja.js && node --check api/indices.js && node --check api/yahoo.js && node --check api/corporate.js && node --check api/mmi.js && node --check api/option-chain.js && node --check api/live-market.js && node --check api/option-tips.js && node --check api/proxy-utils.js && node --check api/samco-proxy.js && node --check api/wa-proxy.js && node --check api/push-service.js && node --check sw.js && node --check firebase-messaging-sw.js && node --check rf-i18n.js && node --check rf-tanstack-grid.js && node --check rf-tradingview-charts.js && node --check ai-charts-engine.js && node --check ai-digital-engine.js && node --check aio-strategy-engine.js && node --check rf-all-in-one.js && node --check rf-ai-charts.js && node --check rf-net-health.js && node --check rf-push.js && node --check rf-terminal-ui.js && node --check rf-auth-admin.js && node --check rf-option-chain.js && node --check app.js && node --check build.js && node build.js",
+    "lint": "node --check server.js && node --check api/ibja.js && node --check api/indices.js && node --check api/yahoo.js && node --check api/corporate.js && node --check api/mmi.js && node --check api/option-chain.js && node --check api/live-market.js && node --check api/option-tips.js && node --check api/proxy-utils.js && node --check api/samco-proxy.js && node --check api/wa-proxy.js && node --check api/push-service.js && node --check sw.js && node --check firebase-messaging-sw.js && node --check rf-i18n.js && node --check rf-tanstack-grid.js && node --check rf-tradingview-charts.js && node --check ai-charts-engine.js && node --check ai-digital-engine.js && node --check aio-strategy-engine.js && node --check rf-all-in-one.js && node --check rf-ai-charts.js && node --check rf-net-health.js && node --check rf-push.js && node --check rf-terminal-ui.js && node --check rf-auth-admin.js && node --check rf-option-chain.js && node --check app.js && node --check build.js"
+  },
+  "dependencies": {
+    "@tanstack/table-core": "^9.3.1",
+    "echarts": "^6.1.0",
+    "express": "^5.3.0",
+    "firebase-admin": "^14.6.0",
+    "lightweight-charts": "^5.3.0",
+    "lucide": "^1.80.0",
+    "ws": "^8.23.0"
+  }
+}

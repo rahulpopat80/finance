@@ -1,0 +1,11 @@
+{
+  "name": "Rahul Finance – TradingView Terminal & Equity Research",
+  "description": "Rahul Finance: Real-time Indian & Global markets, TradingView multi-pane candlestick analysis, 1s Option Tips, Call/Put Chain, Bhavcopy Research, and Portfolio Terminal.",
+  "capabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ],
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
